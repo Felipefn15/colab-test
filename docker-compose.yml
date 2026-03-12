@@ -1,0 +1,42 @@
+# Colab - Zeladoria Inteligente com IA
+# Sobe PostgreSQL e (opcionalmente) backend/frontend para ambiente integrado.
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: colab-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: colab
+      POSTGRES_PASSWORD: colab_secret
+      POSTGRES_DB: colab_zeladoria
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U colab -d colab_zeladoria"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: colab-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://colab:colab_secret@postgres:5432/colab_zeladoria
+      PORT: 3001
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    ports:
+      - "3001:3001"
+
+volumes:
+  postgres_data:

@@ -1,0 +1,25 @@
+// Colab - Zeladoria Inteligente | Schema Prisma
+// Responsável único pela definição do modelo de dados (Solicitacao).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Solicitacao {
+  id              String   @id @default(cuid())
+  titulo          String
+  descricao       String
+  localizacao     String   // texto livre; coordenadas podem ser simuladas/parseadas depois
+  categoria       String   // ex: Iluminação, Via Pública, Saneamento (preenchido pela IA)
+  prioridade      String   // Baixa | Média | Alta (preenchido pela IA)
+  resumo_tecnico  String   // reescrita formal pela IA
+  status          String   @default("aberta") // aberta | em_andamento | concluida
+  createdAt       DateTime @default(now())
+
+  @@map("solicitacoes")
+}
