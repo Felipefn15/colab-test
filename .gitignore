@@ -31,3 +31,7 @@ coverage/
 # Prisma
 backend/prisma/*.db
 backend/prisma/*.db-journal
+backend/pnpm-lock.yaml
+.gitignore
+frontend/next-env.d.ts
+frontend/pnpm-lock.yaml

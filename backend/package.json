@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "API Colab Zeladoria Inteligente - NestJS + Prisma",
   "scripts": {
+    "postinstall": "prisma generate",
     "build": "nest build",
     "start": "nest start",
     "start:dev": "nest start --watch",
