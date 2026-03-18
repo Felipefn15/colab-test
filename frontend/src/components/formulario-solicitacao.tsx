@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Loader2, MapPin, Send, FileText, type LucideIcon } from 'lucide-react';
+import { Loader2, MapPin, Send, FileText, type LucideIcon, Check } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,15 +13,19 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formularioSolicitacaoSchema, type FormularioSolicitacao } from '@/lib/schema';
 import { criarSolicitacao, type Solicitacao } from '@/lib/api';
 
-/**
- * Simula coordenadas a partir do texto de localização (para demonstração).
- * Em produção, poderia usar geocoding ou campo de mapa.
- */
-function simularCoordenadas(localizacao: string): string {
-  const hash = localizacao.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0);
-  const lat = -23.5 + (hash % 100) / 1000;
-  const lng = -46.6 + (hash % 100) / 1000;
-  return `${localizacao} (sim: ${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+type Suggestion = { label: string; lat: number; lng: number };
+
+function formatarLocalizacao(localizacao: string, coords?: { lat: number; lng: number }): string {
+  if (!coords) return localizacao;
+  return `${localizacao} (coords: ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)})`;
+}
+
+async function buscarEnderecos(q: string, signal?: AbortSignal): Promise<Suggestion[]> {
+  const url = `/api/enderecos?q=${encodeURIComponent(q)}&limit=6`;
+  const res = await fetch(url, { signal });
+  if (!res.ok) return [];
+  const json = (await res.json()) as { items?: Suggestion[] };
+  return Array.isArray(json.items) ? json.items : [];
 }
 
 export function FormularioSolicitacao({
@@ -31,28 +35,75 @@ export function FormularioSolicitacao({
 }) {
   const [loading, setLoading] = useState(false);
   const [resultado, setResultado] = useState<Solicitacao | null>(null);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [selected, setSelected] = useState<Suggestion | null>(null);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
 
   const {
     register,
     handleSubmit,
     formState: { errors },
     reset,
+    watch,
+    setValue,
   } = useForm<FormularioSolicitacao>({
     resolver: zodResolver(formularioSolicitacaoSchema),
     defaultValues: { titulo: '', descricao: '', localizacao: '' },
   });
 
+  const localizacao = watch('localizacao');
+
+  const localizacaoQuery = useMemo(() => (localizacao ?? '').trim(), [localizacao]);
+
+  useEffect(() => {
+    // Se o usuário editou manualmente após escolher uma sugestão, invalida seleção.
+    if (selected && localizacaoQuery !== selected.label) {
+      setSelected(null);
+    }
+  }, [localizacaoQuery, selected]);
+
+  useEffect(() => {
+    if (localizacaoQuery.length < 3) {
+      setSuggestions([]);
+      setLoadingSuggestions(false);
+      abortRef.current?.abort();
+      abortRef.current = null;
+      return;
+    }
+
+    setLoadingSuggestions(true);
+    const controller = new AbortController();
+    abortRef.current?.abort();
+    abortRef.current = controller;
+
+    const t = window.setTimeout(() => {
+      buscarEnderecos(localizacaoQuery, controller.signal)
+        .then((items) => setSuggestions(items))
+        .catch(() => setSuggestions([]))
+        .finally(() => setLoadingSuggestions(false));
+    }, 300);
+
+    return () => {
+      window.clearTimeout(t);
+      controller.abort();
+    };
+  }, [localizacaoQuery]);
+
   const onSubmit = async (data: FormularioSolicitacao) => {
     setLoading(true);
     setResultado(null);
     try {
-      const localizacaoEnviada = simularCoordenadas(data.localizacao);
+      const coords = selected ? { lat: selected.lat, lng: selected.lng } : undefined;
+      const localizacaoEnviada = formatarLocalizacao(data.localizacao, coords);
       const solicitacao = await criarSolicitacao({
         titulo: data.titulo,
         descricao: data.descricao,
         localizacao: localizacaoEnviada,
       });
       setResultado(solicitacao);
+      setSuggestions([]);
+      setSelected(null);
       reset();
       toast.success('Solicitação criada com sucesso!');
       onSucesso?.(solicitacao);
@@ -109,17 +160,61 @@ export function FormularioSolicitacao({
                 <MapPin className="h-4 w-4" />
                 Localização
               </Label>
-              <Input
-                id="localizacao"
-                placeholder="Endereço ou ponto de referência"
-                {...register('localizacao')}
-                aria-invalid={!!errors.localizacao}
-              />
+              <div className="relative">
+                <Input
+                  id="localizacao"
+                  placeholder="Digite um endereço para buscar sugestões..."
+                  autoComplete="off"
+                  {...register('localizacao')}
+                  aria-invalid={!!errors.localizacao}
+                />
+                {loadingSuggestions && (
+                  <div className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  </div>
+                )}
+
+                {suggestions.length > 0 && (
+                  <div className="absolute z-50 mt-2 w-full overflow-hidden rounded-md border bg-card text-card-foreground shadow-lg">
+                    <ul className="max-h-56 overflow-auto py-1 text-sm">
+                      {suggestions.map((s) => {
+                        const isSelected = selected?.label === s.label;
+                        return (
+                          <li key={`${s.label}-${s.lat}-${s.lng}`}>
+                            <button
+                              type="button"
+                              className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-accent focus:bg-accent focus:outline-none"
+                              onClick={() => {
+                                setSelected(s);
+                                setValue('localizacao', s.label, { shouldValidate: true });
+                                setSuggestions([]);
+                              }}
+                            >
+                              <span className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground">
+                                {isSelected ? <Check className="h-4 w-4" /> : null}
+                              </span>
+                              <span className="min-w-0">
+                                <span className="block truncate">{s.label}</span>
+                                <span className="block text-xs text-muted-foreground">
+                                  {s.lat.toFixed(5)}, {s.lng.toFixed(5)}
+                                </span>
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+              </div>
               {errors.localizacao && (
                 <p className="text-sm text-destructive" role="alert">
                   {errors.localizacao.message}
                 </p>
               )}
+              <p className="text-xs text-muted-foreground">
+                Dica: selecione uma sugestão para anexar coordenadas automaticamente.
+              </p>
             </div>
             <Button type="submit" disabled={loading} className="w-full sm:w-auto">
               {loading ? (

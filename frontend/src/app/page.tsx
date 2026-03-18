@@ -1,3 +1,5 @@
+'use client';
+
 import { useState } from 'react';
 import { FormularioSolicitacao } from '@/components/formulario-solicitacao';
 import { DashboardSolicitacoes } from '@/components/dashboard-solicitacoes';

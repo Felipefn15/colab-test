@@ -30,6 +30,13 @@ const mockSolicitacao = {
  * e verifica se o card "Resultado da Análise de IA" é renderizado.
  */
 describe('FormularioSolicitacao + API (mock)', () => {
+  beforeEach(() => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ items: [] }),
+    }) as unknown as typeof fetch;
+  });
+
   it('deve exibir card "Resultado da Análise de IA" após resposta bem-sucedida', async () => {
     // Arrange: mock da API (simula MSW com resposta 201)
     (criarSolicitacao as jest.Mock).mockResolvedValue(mockSolicitacao);

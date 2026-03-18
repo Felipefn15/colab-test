@@ -78,6 +78,8 @@ Este case foi desenhado para validar as competências descritas na nossa vaga:
      - `GEMINI_API_KEY`: chave do Google AI Studio (opcional; se vazio, a API usa fallback sem chamar a LLM)
    - **Frontend**: crie `frontend/.env.local` com:
      - `NEXT_PUBLIC_API_URL=http://localhost:3001`
+   - **Autocomplete de endereços (público)**: o frontend usa o endpoint interno `GET /api/enderecos` (Next Route Handler),
+     que consulta o **Nominatim (OpenStreetMap)** para sugerir endereços enquanto você digita.
 
 2. **Com Docker (banco + backend):**
    ```bash

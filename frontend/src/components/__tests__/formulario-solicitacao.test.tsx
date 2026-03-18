@@ -14,6 +14,14 @@ jest.mock('@/lib/api', () => ({
 }));
 
 describe('FormularioSolicitacao', () => {
+  beforeEach(() => {
+    // Autocomplete de endereços: evita chamadas reais em testes.
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ items: [] }),
+    }) as unknown as typeof fetch;
+  });
+
   describe('validação Zod (campos vazios)', () => {
     it('deve exibir mensagens de erro ao enviar com campos vazios', async () => {
       // Arrange
