@@ -1,6 +1,5 @@
 # Colab - Zeladoria Inteligente com IA
 # Sobe PostgreSQL e (opcionalmente) backend/frontend para ambiente integrado.
-version: '3.8'
 
 services:
   postgres:

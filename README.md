@@ -72,14 +72,16 @@ Este case foi desenhado para validar as competências descritas na nossa vaga:
 
 ### Como rodar localmente
 
-1. **Variáveis de ambiente:** Copie `.env.example` para `.env` na raiz e preencha (opcional para IA):
-   - `DATABASE_URL`: conexão PostgreSQL (ex.: `postgresql://colab:colab_secret@localhost:5432/colab_zeladoria`)
-   - `GEMINI_API_KEY`: chave do Google AI Studio (para análise com IA; se vazio, a API usa fallback sem chamar a LLM)
-   - No frontend, crie `frontend/.env.local` com `NEXT_PUBLIC_API_URL=http://localhost:3001`
+1. **Variáveis de ambiente:**
+   - **Backend**: copie `backend/.env.example` para `backend/.env` e (se quiser) preencha:
+     - `DATABASE_URL`: conexão PostgreSQL (ex.: `postgresql://colab:colab_secret@localhost:5432/colab_zeladoria`)
+     - `GEMINI_API_KEY`: chave do Google AI Studio (opcional; se vazio, a API usa fallback sem chamar a LLM)
+   - **Frontend**: crie `frontend/.env.local` com:
+     - `NEXT_PUBLIC_API_URL=http://localhost:3001`
 
 2. **Com Docker (banco + backend):**
    ```bash
-   docker-compose up -d postgres
+   docker compose up -d postgres
    cd backend && npm install && npx prisma migrate dev && npm run start:dev
    cd frontend && npm install && npm run dev
    ```
@@ -88,7 +90,7 @@ Este case foi desenhado para validar as competências descritas na nossa vaga:
 
 3. **Apenas banco com Docker:**
    ```bash
-   docker-compose up -d postgres
+   docker compose up -d postgres
    # Depois, no backend: npx prisma migrate dev && npm run start:dev
    ```
 
