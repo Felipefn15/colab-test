@@ -28,6 +28,23 @@ const mockRepo = {
     return entity;
   }),
   findAll: jest.fn(async () => [...store]),
+  findById: jest.fn(async (id: string) => store.find((e) => e.id === id) ?? null),
+  updateAnalise: jest.fn(
+    async (
+      id: string,
+      data: { categoria: string; prioridade: string; resumo_tecnico: string },
+    ) => {
+      const idx = store.findIndex((e) => e.id === id);
+      if (idx < 0) throw new Error('Solicitação não encontrada');
+      const updated: SolicitacaoEntity = {
+        ...store[idx],
+        ...data,
+        prioridade: data.prioridade as SolicitacaoEntity['prioridade'],
+      };
+      store[idx] = updated;
+      return updated;
+    },
+  ),
 };
 
 describe('SolicitacaoController (integração)', () => {
@@ -98,5 +115,32 @@ describe('SolicitacaoController (integração)', () => {
     const { status, body } = await request(app.getHttpServer()).get('/solicitacoes');
     expect(status).toBe(200);
     expect(Array.isArray(body)).toBe(true);
+  });
+
+  it('PATCH /solicitacoes/:id/reprocessar deve atualizar categoria, prioridade e resumo', async () => {
+    const { body: created } = await request(app.getHttpServer())
+      .post('/solicitacoes')
+      .send({
+        titulo: 'Poste caído',
+        descricao: 'Poste na via bloqueando a passagem.',
+        localizacao: 'Rua X, 1',
+      });
+    expect(created.id).toBeDefined();
+
+    const { status, body: updated } = await request(app.getHttpServer())
+      .patch(`/solicitacoes/${created.id}/reprocessar`);
+
+    expect(status).toBe(200);
+    expect(updated.id).toBe(created.id);
+    expect(updated.categoria).toBe(analiseFake.categoria);
+    expect(updated.prioridade).toBe(analiseFake.prioridade);
+    expect(updated.resumo_tecnico).toBe(analiseFake.resumo_tecnico);
+  });
+
+  it('PATCH /solicitacoes/:id/reprocessar com id inexistente deve retornar 404', async () => {
+    const { status } = await request(app.getHttpServer()).patch(
+      '/solicitacoes/id-inexistente/reprocessar',
+    );
+    expect(status).toBe(404);
   });
 });

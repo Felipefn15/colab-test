@@ -47,12 +47,30 @@ Você deve responder **ESTRITAMENTE** com um objeto JSON válido, sem textos exp
 @Injectable()
 export class AiService {
   private readonly genAI: GoogleGenerativeAI | null = null;
-  private readonly modelName = 'gemini-1.5-flash';
+  private readonly geminiModel = 'gemini-2.5-flash-lite';
+  private readonly groqApiKey: string | null = null;
+  private readonly groqModel = 'llama-3.1-8b-instant';
+  private readonly groqTimeoutMs = 12_000;
 
   constructor() {
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (apiKey) {
       this.genAI = new GoogleGenerativeAI(apiKey);
+      console.log('[AiService] Gemini API configurada (modelo: gemini-2.5-flash-lite).');
+    } else {
+      console.warn('[AiService] GEMINI_API_KEY não definida.');
+    }
+
+    const groqKey = process.env.GROQ_API_KEY?.trim();
+    if (groqKey) {
+      this.groqApiKey = groqKey;
+      console.log('[AiService] Groq API configurada (modelo: llama-3.1-8b-instant).');
+    } else {
+      console.warn('[AiService] GROQ_API_KEY não definida.');
+    }
+
+    if (!this.genAI && !this.groqApiKey) {
+      console.warn('[AiService] Nenhum provedor de IA configurado; usando fallback local.');
     }
   }
 
@@ -63,12 +81,33 @@ export class AiService {
   async analisarRelato(titulo: string, descricao: string): Promise<AnaliseIASchema> {
     const userPrompt = `Título: ${titulo}\nDescrição: ${descricao}`;
 
-    try {
-      if (!this.genAI) {
-        return this.getFallback(userPrompt);
+    // 1) Tenta Gemini
+    if (this.genAI) {
+      console.log('[AiService] Tentando análise via Gemini...');
+      const gemini = await this.tryGemini(userPrompt);
+      if (gemini) return gemini;
+    }
+
+    // 2) Fallback de provedor: Groq
+    if (this.groqApiKey) {
+      console.log('[AiService] Tentando análise via Groq...');
+      const groq = await this.tryGroq(userPrompt);
+      if (groq) {
+        console.log('[AiService] Análise via Groq OK.');
+        return groq;
       }
+    }
+
+    // 3) Fallback local
+    this.logFallback('nenhum provedor retornou análise válida');
+    return this.getFallback(userPrompt);
+  }
+
+  private async tryGemini(userPrompt: string): Promise<AnaliseIASchema | null> {
+    try {
+      if (!this.genAI) return null;
       const model = this.genAI.getGenerativeModel({
-        model: this.modelName,
+        model: this.geminiModel,
         systemInstruction: SYSTEM_PROMPT,
         generationConfig: {
           temperature: 0.1, // Baixa temperatura para evitar criatividade e alucinações
@@ -80,13 +119,86 @@ export class AiService {
       const result = await model.generateContent(userPrompt);
       const response = result.response;
       const raw = response.text()?.trim();
-      if (!raw) return this.getFallback(userPrompt);
+      if (!raw) {
+        this.logProviderError('Gemini', 'resposta vazia');
+        return null;
+      }
 
       const parsed = parseAndValidate(raw);
-      return parsed ?? this.getFallback(userPrompt);
-    } catch {
-      return this.getFallback(userPrompt);
+      if (!parsed) {
+        this.logProviderError('Gemini', 'JSON inválido');
+        return null;
+      }
+      console.log('[AiService] Análise via Gemini OK.');
+      return parsed;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logProviderError('Gemini', msg);
+      return null;
     }
+  }
+
+  private async tryGroq(userPrompt: string): Promise<AnaliseIASchema | null> {
+    try {
+      if (!this.groqApiKey) return null;
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), this.groqTimeoutMs);
+
+      const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.groqApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: this.groqModel,
+          temperature: 0.1,
+          messages: [
+            { role: 'system', content: SYSTEM_PROMPT },
+            { role: 'user', content: userPrompt },
+          ],
+          response_format: { type: 'json_object' },
+        }),
+      });
+      clearTimeout(timeout);
+
+      if (!response.ok) {
+        const text = await response.text().catch(() => '');
+        this.logProviderError('Groq', `${response.status} ${response.statusText} ${text}`.trim());
+        return null;
+      }
+
+      const json = (await response.json()) as {
+        choices?: Array<{ message?: { content?: string | null } }>;
+      };
+      const raw = json.choices?.[0]?.message?.content?.trim();
+      if (!raw) {
+        this.logProviderError('Groq', 'resposta vazia');
+        return null;
+      }
+
+      const parsed = parseAndValidate(raw);
+      if (!parsed) {
+        this.logProviderError('Groq', 'JSON inválido');
+        return null;
+      }
+
+      return parsed;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logProviderError('Groq', msg);
+      return null;
+    }
+  }
+
+  private logProviderError(provider: 'Gemini' | 'Groq', reason: string): void {
+    console.warn(`[AiService] ${provider} falhou: ${reason}`);
+  }
+
+  private logFallback(reason: string): void {
+    console.warn(`[AiService] Usando fallback: ${reason}`);
   }
 
   private getFallback(text: string): AnaliseIASchema {

@@ -32,6 +32,22 @@ export class SolicitacaoRepository {
     return rows.map((r) => this.toEntity(r));
   }
 
+  async findById(id: string): Promise<SolicitacaoEntity | null> {
+    const row = await this.prisma.solicitacao.findUnique({ where: { id } });
+    return row ? this.toEntity(row) : null;
+  }
+
+  async updateAnalise(
+    id: string,
+    data: { categoria: string; prioridade: string; resumo_tecnico: string },
+  ): Promise<SolicitacaoEntity> {
+    const row = await this.prisma.solicitacao.update({
+      where: { id },
+      data,
+    });
+    return this.toEntity(row);
+  }
+
   private toEntity(row: {
     id: string;
     titulo: string;

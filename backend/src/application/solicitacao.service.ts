@@ -31,4 +31,20 @@ export class SolicitacaoService {
   async listar(): Promise<SolicitacaoEntity[]> {
     return this.solicitacaoRepository.findAll();
   }
+
+  /**
+   * Reprocessa a análise de IA para uma solicitação existente e atualiza categoria, prioridade e resumo técnico.
+   */
+  async reprocessar(id: string): Promise<SolicitacaoEntity> {
+    const existente = await this.solicitacaoRepository.findById(id);
+    if (!existente) {
+      throw new Error('Solicitação não encontrada');
+    }
+    const analise = await this.aiService.analisarRelato(existente.titulo, existente.descricao);
+    return this.solicitacaoRepository.updateAnalise(id, {
+      categoria: analise.categoria,
+      prioridade: analise.prioridade,
+      resumo_tecnico: analise.resumo_tecnico,
+    });
+  }
 }

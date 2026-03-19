@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Post, HttpCode, HttpStatus } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Param,
+  HttpCode,
+  HttpStatus,
+  NotFoundException,
+} from '@nestjs/common';
 import { SolicitacaoService } from '../application/solicitacao.service';
 import { createSolicitacaoSchema, type CreateSolicitacaoDto } from '../application/dto/create-solicitacao.dto';
 
@@ -19,5 +29,17 @@ export class SolicitacaoController {
   @Get()
   async list() {
     return this.solicitacaoService.listar();
+  }
+
+  @Patch(':id/reprocessar')
+  async reprocessar(@Param('id') id: string) {
+    try {
+      return await this.solicitacaoService.reprocessar(id);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'Solicitação não encontrada') {
+        throw new NotFoundException(e.message);
+      }
+      throw e;
+    }
   }
 }

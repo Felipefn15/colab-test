@@ -38,3 +38,14 @@ export async function listarSolicitacoes(): Promise<Solicitacao[]> {
   if (!res.ok) throw new Error(`Erro ${res.status}`);
   return res.json();
 }
+
+export async function reprocessarAnalise(id: string): Promise<Solicitacao> {
+  const res = await fetch(`${API_URL}/solicitacoes/${id}/reprocessar`, {
+    method: 'PATCH',
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { message?: string }).message ?? `Erro ${res.status}`);
+  }
+  return res.json();
+}

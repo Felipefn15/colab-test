@@ -1,9 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AlertCircle, MapPin } from 'lucide-react';
+import { AlertCircle, MapPin, RefreshCw } from 'lucide-react';
+import { toast } from 'sonner';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { listarSolicitacoes, type Solicitacao } from '@/lib/api';
+import { Button } from '@/components/ui/button';
+import { listarSolicitacoes, reprocessarAnalise, type Solicitacao } from '@/lib/api';
 
 export function DashboardSolicitacoes({ refreshTrigger = 0 }: { refreshTrigger?: number }) {
   const [items, setItems] = useState<Solicitacao[]>([]);
@@ -73,7 +75,17 @@ export function DashboardSolicitacoes({ refreshTrigger = 0 }: { refreshTrigger?:
           <ul className="space-y-3">
             {items.map((s) => (
               <li key={s.id}>
-                <SolicitacaoCard solicitacao={s} />
+                <SolicitacaoCard
+                  solicitacao={s}
+                  onReprocessar={async () => {
+                    const atualizado = await reprocessarAnalise(s.id);
+                    setItems((prev) =>
+                      prev.map((i) => (i.id === atualizado.id ? atualizado : i))
+                    );
+                    toast.success('Análise de IA atualizada.');
+                  }}
+                  onError={(msg) => toast.error(msg)}
+                />
               </li>
             ))}
           </ul>
@@ -83,13 +95,34 @@ export function DashboardSolicitacoes({ refreshTrigger = 0 }: { refreshTrigger?:
   );
 }
 
-function SolicitacaoCard({ solicitacao }: { solicitacao: Solicitacao }) {
+function SolicitacaoCard({
+  solicitacao,
+  onReprocessar,
+  onError,
+}: {
+  solicitacao: Solicitacao;
+  onReprocessar: () => Promise<void>;
+  onError: (message: string) => void;
+}) {
+  const [reprocessando, setReprocessando] = useState(false);
   const prioridadeColor =
     solicitacao.prioridade === 'Alta'
       ? 'text-destructive'
       : solicitacao.prioridade === 'Média'
         ? 'text-amber-600'
         : 'text-muted-foreground';
+
+  const handleReprocessar = async () => {
+    setReprocessando(true);
+    try {
+      await onReprocessar();
+    } catch (e) {
+      onError(e instanceof Error ? e.message : 'Erro ao reprocessar.');
+    } finally {
+      setReprocessando(false);
+    }
+  };
+
   return (
     <div className="rounded-lg border bg-muted/30 p-4">
       <div className="flex items-start justify-between gap-2">
@@ -112,9 +145,31 @@ function SolicitacaoCard({ solicitacao }: { solicitacao: Solicitacao }) {
           </span>
         </div>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">
-        {new Date(solicitacao.createdAt).toLocaleString('pt-BR')} · {solicitacao.status}
-      </p>
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          {new Date(solicitacao.createdAt).toLocaleString('pt-BR')} · {solicitacao.status}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+          onClick={handleReprocessar}
+          disabled={reprocessando}
+        >
+          {reprocessando ? (
+            <>
+              <RefreshCw className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              Reprocessando...
+            </>
+          ) : (
+            <>
+              <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+              Reprocessar análise
+            </>
+          )}
+        </Button>
+      </div>
     </div>
   );
 }
